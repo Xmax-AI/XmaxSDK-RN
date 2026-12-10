@@ -33,7 +33,7 @@ export type {
 } from './Core/Realtime/XmaxRealtimeManaging';
 
 export * from './Service/Realtime/RealtimeModel';
-export * from './Service/Realtime/RealtimeCameraPreset';
+export * from './Service/Realtime/RealtimeCameraRatio';
 export * from './Service/Realtime/RealtimeVideoFormat';
 export * from './Service/Realtime/RealtimeState';
 export * from './Service/Realtime/RealtimeVideoTrack';

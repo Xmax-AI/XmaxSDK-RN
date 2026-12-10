@@ -138,22 +138,25 @@ export class XmaxClient {
    *
    * Camera capture starts when createLocalCameraStream() is called. Close the manager after use.
    *
-   * @param options The generation model and its media capabilities.
+   * @param configuration The generation model and its media capabilities.
    */
   createRealtimeManager(
-    options: RealtimeConfiguration
+    configuration: RealtimeConfiguration,
   ): XmaxRealtimeManaging {
-    if (!options || !Object.values(RealtimeModel).includes(options.model))
+    if (
+      !configuration ||
+      !Object.values(RealtimeModel).includes(configuration.model)
+    )
       throw invalid('Unsupported realtime model');
     if (
-      options.isAdaptiveQualityEnabled !== undefined &&
-      typeof options.isAdaptiveQualityEnabled !== 'boolean'
+      configuration.isAdaptiveQualityEnabled !== undefined &&
+      typeof configuration.isAdaptiveQualityEnabled !== 'boolean'
     )
       throw invalid('isAdaptiveQualityEnabled must be a boolean');
 
     return new XmaxRealtimeManager(
       this.configuration,
-      options
+      configuration
     );
   }
 

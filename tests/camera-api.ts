@@ -8,7 +8,7 @@ import {
   RealtimeVideoEncoderPreference,
   realtimeModelSpecifications,
   CameraPosition,
-  RealtimeCameraPreset,
+  RealtimeCameraRatio,
   RealtimeQualityLevel,
   type RealtimeVideoFormat,
   VideoContentMode,
@@ -27,6 +27,8 @@ import {
 import { createElement } from 'react';
 // @ts-expect-error The single-track component is named XmaxRealtimeVideo.
 import { XmaxVideo } from '../lib/typescript';
+// @ts-expect-error Camera presets are replaced by model-resolved framing ratios.
+import { RealtimeCameraPreset } from '../lib/typescript';
 
 // Compile the emitted consumer declarations, including negative calls. Never executed.
 export async function creditBalanceContract(client: XmaxClient) {
@@ -59,6 +61,8 @@ export async function cameraContract(client: XmaxClient) {
     model: RealtimeModel.x2_2_flash,
   });
   client.createMediaService(RealtimeModel.x2_2_flash);
+  await preview.createLocalCameraStream({ videoFormat: RealtimeCameraRatio.ratio9_16 });
+  await preview.updateCameraFormat(RealtimeCameraRatio.ratio16_9);
   await preview.close();
 
   const manager: XmaxRealtimeManaging = client.createRealtimeManager({
@@ -73,16 +77,26 @@ export async function cameraContract(client: XmaxClient) {
       encoderPreference: RealtimeVideoEncoderPreference.maintainFramerate },
     useMicrophone: false,
   });
-  const format: RealtimeVideoFormat | null = manager.currentCameraVideoFormat;
-  const preset: RealtimeCameraPreset | null = manager.currentCameraPreset;
+  const format: RealtimeVideoFormat | null = manager.currentCameraFormat;
+  const selectedModel: RealtimeModel = manager.configuration.model;
+  // @ts-expect-error The manager exposes configuration.
+  manager.options;
+  // @ts-expect-error Read the resolved camera dimensions from currentCameraFormat.
+  manager.currentCameraPreset;
+  // @ts-expect-error The resolved camera format property is named currentCameraFormat.
+  manager.currentCameraVideoFormat;
+  // @ts-expect-error Capture ratios are passed through videoFormat.
+  await manager.createLocalCameraStream({ preset: '1080x1920' });
+  // @ts-expect-error Resolution strings are not framing ratios.
+  await manager.updateCameraFormat('1080x1920');
   const level: RealtimeQualityLevel | null = manager.uplinkQualityLevel;
-  await manager.updateCameraFormat(RealtimeCameraPreset.resolution1408x1408);
+  await manager.updateCameraFormat(RealtimeCameraRatio.ratio1_1);
   await manager.updateCameraFormat({ width: 1080, height: 1920, fps: 30 });
   await manager.setUplinkQualityLevel(RealtimeQualityLevel.l1);
   await manager.setDownlinkQualityLevel(RealtimeQualityLevel.l3);
   // @ts-expect-error Quality levels are limited to the declared enum values.
   await manager.setUplinkQualityLevel(6);
-  void [format, preset, level];
+  void [format, selectedModel, level];
   const connected: RealtimeMediaStream = await manager.connect({
     localStream: local,
   });

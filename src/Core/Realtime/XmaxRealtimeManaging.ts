@@ -12,7 +12,7 @@ import type { RealtimeMediaFrameListener } from '../../Service/Realtime/Realtime
 import type { RealtimeExternalVideoSource } from '../../Media/External/RealtimeExternalVideoSource';
 
 import type { RealtimeConfiguration } from './RealtimeConfiguration';
-import type { RealtimeCameraPreset } from '../../Service/Realtime/RealtimeCameraPreset';
+import type { RealtimeCameraRatio } from '../../Service/Realtime/RealtimeCameraRatio';
 import type { RealtimeQualityLevel } from '../../Stream/Quality/RealtimeQualityLevel';
 import type { RealtimeVideoFormat } from '../../Service/Realtime/RealtimeVideoFormat';
 import type {
@@ -112,7 +112,7 @@ export interface XmaxRealtimeManaging {
   /**
    * The immutable realtime configuration.
    */
-  readonly options: Readonly<RealtimeConfiguration>;
+  readonly configuration: Readonly<RealtimeConfiguration>;
 
   /**
    * The latest state snapshot, committed before listener notification.
@@ -122,12 +122,7 @@ export interface XmaxRealtimeManaging {
   /**
    * The resolved camera format, or null without camera input. Transport quality does not change it.
    */
-  readonly currentCameraVideoFormat: RealtimeVideoFormat | null;
-
-  /**
-   * The preset matching the camera dimensions, or null when no preset represents the format.
-   */
-  readonly currentCameraPreset: RealtimeCameraPreset | null;
+  readonly currentCameraFormat: RealtimeVideoFormat | null;
 
   /**
    * The applied uplink level, or null before connection completes or after disconnection begins.
@@ -141,13 +136,13 @@ export interface XmaxRealtimeManaging {
 
   /**
    * Updates a ready, disconnected camera stream while preserving its track and view bindings. A
-   * preset changes dimensions while preserving frame rate, bitrate, and encoder preference.
+   * framing ratio changes dimensions while preserving frame rate, bitrate, and encoder preference.
    *
-   * @param format The complete target format or camera resolution preset.
+   * @param videoFormat The complete target format or camera framing ratio.
    * @param options The operation's cancellation options.
    */
   updateCameraFormat(
-    format: RealtimeVideoFormat | RealtimeCameraPreset,
+    videoFormat: RealtimeVideoFormat | RealtimeCameraRatio,
     options?: RealtimeOperationOptions,
   ): Promise<void>;
 

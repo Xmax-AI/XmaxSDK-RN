@@ -386,6 +386,12 @@ test('client accepts current and deprecated models and sends their identifiers t
   });
   for (const model of Object.values(RealtimeModel)) {
     const manager = client.createRealtimeManager({ model });
+    assert.equal(manager.configuration.model, model);
+    assert.equal(manager.configuration.isAdaptiveQualityEnabled, true);
+    assert(Object.isFrozen(manager.configuration));
+    assert.equal('options' in manager, false);
+    assert.equal('currentCameraPreset' in manager, false);
+    assert.equal('currentCameraVideoFormat' in manager, false);
     try {
       const media = client.createMediaService(model);
       assert.equal(media.model, model);
@@ -1521,7 +1527,7 @@ test('adaptive changes adjust only transport sizes and reuse the active room and
   assert.equal(local.videoTrack.videoFormat.width, 1080);
 });
 
-const { RealtimeCameraPreset } = require('../lib/commonjs/Service/Realtime/RealtimeCameraPreset');
+const { RealtimeCameraRatio } = require('../lib/commonjs/Service/Realtime/RealtimeCameraRatio');
 const { RealtimeQualityLevel } = require('../lib/commonjs/Stream/Quality/RealtimeQualityLevel');
 const { realtimeModelSpecifications } = require('../lib/commonjs/Service/Realtime/RealtimeModel');
 
@@ -1550,20 +1556,22 @@ for (const [model, displayName, dimensions, defaultIndex] of [
   ['x2.2', 'X2.2', [[1920, 1080], [1080, 1920], [1408, 1408], [1152, 1536], [1536, 1152]], 1],
   ['x2.2-flash', 'X2.2-Flash', [[704, 1280], [1280, 704], [960, 960], [1024, 768], [768, 1024]], 0],
 ]) {
-  test(`${displayName} accepts its five camera formats and presets`, async t => {
+  test(`${displayName} accepts its five camera formats and logical ratios`, async t => {
     const formats = dimensions.map(([width, height]) => ({ width, height, fps: 30 }));
     const spec = realtimeModelSpecifications[model];
     assert.equal(spec.displayName, displayName);
     assert.deepEqual(spec.defaultCameraVideoFormat, formats[defaultIndex]);
     assert.deepEqual(spec.supportedVideoFormats, formats);
     for (const videoFormat of formats) {
-      const preset = `${videoFormat.width}x${videoFormat.height}`;
-      assert.equal(RealtimeCameraPreset[`resolution${preset}`], preset);
-      for (const options of [{ videoFormat }, { preset }]) {
+      const ratios = model.endsWith('-flash')
+        ? ['9:16', '16:9', '1:1', '4:3', '3:4']
+        : ['16:9', '9:16', '1:1', '3:4', '4:3'];
+      const ratio = ratios[formats.indexOf(videoFormat)];
+      assert(Object.values(RealtimeCameraRatio).includes(ratio));
+      for (const options of [{ videoFormat }, { videoFormat: ratio }]) {
         const { manager, local } = await readyCamera(t, options, model);
-        assert.deepEqual(manager.currentCameraVideoFormat, videoFormat);
-        assert.equal(manager.currentCameraPreset, preset);
-        assert.equal(local.videoTrack.videoFormat, manager.currentCameraVideoFormat);
+        assert.deepEqual(manager.currentCameraFormat, videoFormat);
+        assert.equal(local.videoTrack.videoFormat, manager.currentCameraFormat);
         await manager.close();
       }
     }
@@ -1581,6 +1589,33 @@ for (const [model, displayName, dimensions, defaultIndex] of [
   });
 }
 
+for (const model of ['x2.1', 'x2.1-flash', 'x2.2', 'x2.2-flash']) {
+  test(`${model} ratio updates retain encoding settings and the mounted track`, async t => {
+    const spec = realtimeModelSpecifications[model];
+    const baseline = { ...spec.defaultCameraVideoFormat, fps: 24, minimumBitrate: 0,
+      maximumBitrate: 3200, encoderPreference: 'maintainQuality' };
+    const { manager, local, rtc } = await readyCamera(t, { videoFormat: baseline }, model);
+    const track = local.videoTrack;
+    const ratios = model.endsWith('-flash')
+      ? ['9:16', '16:9', '1:1', '4:3', '3:4']
+      : ['16:9', '9:16', '1:1', '3:4', '4:3'];
+    for (const [index, ratio] of ratios.entries()) {
+      await manager.updateCameraFormat(ratio);
+      const { width, height } = spec.supportedVideoFormats[index];
+      assert.deepEqual(manager.currentCameraFormat, { ...baseline, width, height });
+      assert.equal(local.videoTrack, track);
+      assert.equal(track.videoFormat, manager.currentCameraFormat);
+    }
+    const applied = manager.currentCameraFormat;
+    for (const ratio of ['invalid', '1080x1920']) {
+      await assert.rejects(manager.updateCameraFormat(ratio), { code: 'INVALID_CONFIGURATION' });
+      assert.equal(manager.currentCameraFormat, applied);
+    }
+    assert.equal(FakePermissions.instances.at(-1).cameraCalls, 1);
+    assert.equal(rtc.joins, 0);
+  });
+}
+
 test('camera format updates require ready disconnected camera and preserve stream identity and settings', async t => {
   const manager = createManager();
   t.after(() => manager.close());
@@ -1593,14 +1628,14 @@ test('camera format updates require ready disconnected camera and preserve strea
   let updates = 0;
   t.mock.method(rtc, 'updateCameraFormat', async (format, minimum, maximum) => {
     updates++;
-    assert.equal(manager.currentCameraVideoFormat.width, 1080, 'Public metadata changes only after native acknowledgment');
+    assert.equal(manager.currentCameraFormat.width, 1080, 'Public metadata changes only after native acknowledgment');
     assert.equal(format.width, 1920);
     assert.equal(minimum, 0);
     assert.equal(maximum, 3000);
   });
   await manager.updateCameraFormat({ width: 1920, height: 1080, fps: 15, minimumBitrate: 0, maximumBitrate: 3000, encoderPreference: 'maintainQuality' });
-  assert.deepEqual(manager.currentCameraVideoFormat, { width: 1920, height: 1080, fps: 15, minimumBitrate: 0, maximumBitrate: 3000, encoderPreference: 'maintainQuality' });
-  assert.equal(manager.currentCameraPreset, RealtimeCameraPreset.resolution1920x1080);
+  assert.deepEqual(manager.currentCameraFormat, { width: 1920, height: 1080, fps: 15, minimumBitrate: 0, maximumBitrate: 3000, encoderPreference: 'maintainQuality' });
+  assert.equal(manager.currentCameraFormat.width, 1920);
   assert.equal(local.videoTrack, track);
   assert.equal(videoBinding(track), binding);
   assert.equal(binding.version, version + 1);
@@ -1611,8 +1646,8 @@ test('camera format updates require ready disconnected camera and preserve strea
   assert.equal(updates, 1);
   t.mock.method(globalThis, 'fetch', async (_url, init) => response(init.method === 'DELETE' ? {} : sessionPayload));
   await manager.connect({ localStream: local });
-  await assert.rejects(manager.updateCameraFormat(RealtimeCameraPreset.resolution1080x1920), { code: 'INVALID_CONFIGURATION' });
-  assert.equal(manager.currentCameraPreset, RealtimeCameraPreset.resolution1920x1080);
+  await assert.rejects(manager.updateCameraFormat(RealtimeCameraRatio.ratio9_16), { code: 'INVALID_CONFIGURATION' });
+  assert.equal(manager.currentCameraFormat.width, 1920);
   assert.equal(updates, 1);
 });
 
@@ -1622,20 +1657,20 @@ test('camera format changes remain available after generation stops with a retai
   await manager.disconnect();
   assert.equal(manager.currentState.connectionState, 'Ready');
   assert.equal(manager.currentState.sessionID, 'session-1');
-  await manager.updateCameraFormat(RealtimeCameraPreset.resolution1152x1536);
+  await manager.updateCameraFormat(RealtimeCameraRatio.ratio3_4);
   assert.equal(local.videoTrack, track);
-  assert.deepEqual(manager.currentCameraVideoFormat, { width: 1152, height: 1536, fps: 30 });
+  assert.deepEqual(manager.currentCameraFormat, { width: 1152, height: 1536, fps: 30 });
 });
 
 test('full format updates replace all camera settings and failed native updates retain the acknowledged format', async t => {
   const { manager, local, rtc } = await readyCamera(t);
   const requested = { width: 1920, height: 1080, fps: 24, minimumBitrate: 0, maximumBitrate: 4000, encoderPreference: 'auto' };
   await manager.updateCameraFormat(requested);
-  assert.deepEqual(manager.currentCameraVideoFormat, requested);
-  const previous = manager.currentCameraVideoFormat;
+  assert.deepEqual(manager.currentCameraFormat, requested);
+  const previous = manager.currentCameraFormat;
   t.mock.method(rtc, 'updateCameraFormat', async () => { throw new Error('Capture configuration rejected'); });
   await assert.rejects(manager.updateCameraFormat({ width: 1920, height: 1080, fps: 30 }));
-  assert.equal(manager.currentCameraVideoFormat, previous);
+  assert.equal(manager.currentCameraFormat, previous);
   assert.equal(local.videoTrack.videoFormat, previous);
   assert.equal(manager.currentState.connectionState, 'Ready');
   assert.equal(rtc.camera, true);
@@ -1651,22 +1686,21 @@ test('cancelled camera changes restore the native configuration before rejecting
   const pending = manager.updateCameraFormat({ width: 1920, height: 1080, fps: 30 }, { signal: abort.signal });
   const rejected = assert.rejects(pending, { code: 'CANCELLED' });
   await nextTurn();
-  await assert.rejects(manager.updateCameraFormat(RealtimeCameraPreset.resolution1152x1536), { code: 'INVALID_CONFIGURATION' });
+  await assert.rejects(manager.updateCameraFormat(RealtimeCameraRatio.ratio3_4), { code: 'INVALID_CONFIGURATION' });
   abort.abort();
   gate.resolve();
   await rejected;
   assert.equal(calls.length, 2);
   assert.equal(calls[1], previous);
-  assert.equal(manager.currentCameraVideoFormat, previous);
+  assert.equal(manager.currentCameraFormat, previous);
   assert.equal(manager.currentState.connectionState, 'Ready');
 });
 
-test('image inputs expose no camera format and cannot update camera presets', async t => {
+test('image inputs expose no camera format and cannot update camera ratios', async t => {
   const manager = createManager();
   t.after(() => manager.close());
   await manager.createLocalImageStream({ fileURL: '/image.jpg' });
-  assert.equal(manager.currentCameraVideoFormat, null);
-  assert.equal(manager.currentCameraPreset, null);
+  assert.equal(manager.currentCameraFormat, null);
   await assert.rejects(manager.updateCameraFormat({ width: 1920, height: 1080, fps: 30 }), { code: 'INVALID_CONFIGURATION' });
 });
 
@@ -1888,18 +1922,18 @@ test('failed cancellation rollback releases the broken camera and allows a new p
   abort.abort(); gate.resolve();
   await rejected;
   assert.equal(manager.currentState.connectionState, 'Idle');
-  assert.equal(manager.currentCameraVideoFormat, null);
+  assert.equal(manager.currentCameraFormat, null);
   override.mock.restore();
   const next = await manager.createLocalCameraStream();
   assert.equal(next.videoTrack.videoFormat.width, 1080);
 });
 
-test('invalid camera presets and conflicting creation options reject before requesting permissions', async t => {
+test('invalid camera ratios reject before requesting permissions', async t => {
   const manager = createManager();
   t.after(() => manager.close());
-  const rtc = FakeRtc.instances.at(-1);
-  for (const preset of ['', 'invalid', null]) await assert.rejects(manager.createLocalCameraStream({ preset }), { code: 'INVALID_CONFIGURATION' });
-  await assert.rejects(manager.createLocalCameraStream({ preset: RealtimeCameraPreset.resolution1408x1408, videoFormat: { width: 1080, height: 1920, fps: 30 } }), { code: 'INVALID_CONFIGURATION' });
+  for (const videoFormat of ['', 'invalid', '1920x1080', null]) {
+    await assert.rejects(manager.createLocalCameraStream({ videoFormat }), { code: 'INVALID_CONFIGURATION' });
+  }
   assert.equal(FakePermissions.instances.at(-1).cameraCalls, 0);
 });
 
@@ -2163,7 +2197,7 @@ test('external sources preserve aspect ratio and optional audio without SDK capt
   assert.equal(manager.currentState.connectionState, 'Ready');
   assert.deepEqual(local.videoTrack.videoFormat, source.videoFormat);
   assert.equal(local.videoTrack.position, null);
-  assert.equal(manager.currentCameraVideoFormat, null);
+  assert.equal(manager.currentCameraFormat, null);
   assert.equal(FakePermissions.instances.at(-1).cameraCalls, 0);
   assert.equal(FakePermissions.instances.at(-1).microphoneCalls, 0);
   assert.equal(source.sink.isRequestingFrames, true);

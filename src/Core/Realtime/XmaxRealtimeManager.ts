@@ -24,10 +24,7 @@ import type { RenderControlling } from '../../Render/RenderControlling';
 import type { StreamControlling } from '../../Stream/StreamControlling';
 import type { MediaServicing } from '../../Service/Media/MediaServicing';
 
-import {
-  cameraPresetSize,
-  cameraPresetForSize,
-} from '../../Media/Camera/CameraPreset';
+import { resolveCameraFormat } from '../../Media/Camera/CameraFormat';
 
 import { AppState, type NativeEventSubscription } from 'react-native';
 import type { XmaxConfiguration } from '../XmaxConfiguration';
@@ -49,7 +46,7 @@ import {
   type RealtimeReason,
 } from '../../Service/Realtime/RealtimeState';
 import type { RealtimeQualityLevel } from '../../Stream/Quality/RealtimeQualityLevel';
-import type { RealtimeCameraPreset } from '../../Service/Realtime/RealtimeCameraPreset';
+import type { RealtimeCameraRatio } from '../../Service/Realtime/RealtimeCameraRatio';
 import type { RealtimeVideoFormat } from '../../Service/Realtime/RealtimeVideoFormat';
 import type {
   CameraStreamOptions,
@@ -78,7 +75,7 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
   /**
    * The manager's realtime configuration.
    */
-  readonly options: Readonly<RealtimeConfiguration>;
+  readonly configuration: Readonly<RealtimeConfiguration>;
 
   /**
    * The lifecycle owner for operation admission, state, and resource cleanup.
@@ -174,23 +171,25 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
   /**
    * Creates a realtime manager with client and model configuration.
    *
-   * @param config The validated client configuration.
-   * @param options The generation model configuration.
+   * @param clientConfiguration The validated client configuration.
+   * @param configuration The generation model configuration.
    * @param components The assembled dependencies; omission uses the default native components.
    */
   constructor(
-    config: Readonly<Required<XmaxConfiguration>>,
-    options: RealtimeConfiguration,
+    clientConfiguration: Readonly<Required<XmaxConfiguration>>,
+    configuration: RealtimeConfiguration,
     components?: XmaxRealtimeComponents,
   ) {
-    this.options = Object.freeze({
-      ...options,
-      isAdaptiveQualityEnabled: options.isAdaptiveQualityEnabled ?? true,
+    this.configuration = Object.freeze({
+      ...configuration,
+      isAdaptiveQualityEnabled: configuration.isAdaptiveQualityEnabled ?? true,
     });
-    const resolved = components ?? XmaxRealtimeFactory.make(
-      config,
-      options
-    );
+    const resolved =
+      components ??
+      XmaxRealtimeFactory.make(
+        clientConfiguration,
+        configuration
+      );
     this.timing = resolved.timing ?? new RealtimeTiming();
     this.lifecycleManager = resolved.lifecycleManager;
     this.connectionManager = resolved.connectionManager;
@@ -227,18 +226,10 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
   /**
    * The resolved camera format, independent of uplink quality changes.
    */
-  get currentCameraVideoFormat(): RealtimeVideoFormat | null {
+  get currentCameraFormat(): RealtimeVideoFormat | null {
     return this.mediaController.source === 'camera'
       ? this.mediaController.stream?.videoTrack?.videoFormat ?? null
       : null;
-  }
-
-  /**
-   * The preset matching the camera dimensions, or null when no preset represents the format.
-   */
-  get currentCameraPreset(): RealtimeCameraPreset | null {
-    const format = this.currentCameraVideoFormat;
-    return format ? cameraPresetForSize(format) : null;
   }
 
   /**
@@ -271,19 +262,19 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
   }
 
   /**
-   * Updates a ready camera stream in place; a preset changes dimensions while preserving the track.
+   * Updates a ready camera stream in place; a framing ratio changes dimensions while preserving the track.
    *
-   * @param format The complete camera format or resolution preset.
+   * @param videoFormat The complete camera format or framing ratio.
    * @param options The operation's cancellation options.
    */
   updateCameraFormat(
-    format: RealtimeVideoFormat | RealtimeCameraPreset,
+    videoFormat: RealtimeVideoFormat | RealtimeCameraRatio,
     options: RealtimeOperationOptions = {},
   ): Promise<void> {
     return this.lifecycleManager.run(
       'media',
       async token => {
-        const current = this.currentCameraVideoFormat;
+        const current = this.currentCameraFormat;
         if (
           this.connectionManager.session ||
           this.currentState.connectionState !== RealtimeConnectionState.ready ||
@@ -292,10 +283,16 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
           throw invalid(
             'Disconnect realtime and wait for camera preview before updating its format',
           );
-        const resolved =
-          typeof format === 'string'
-            ? { ...current, ...cameraPresetSize(format) }
-            : format;
+        let resolved: RealtimeVideoFormat;
+        if (typeof videoFormat === 'string') {
+          const { width, height } = resolveCameraFormat(
+            videoFormat,
+            this.mediaService,
+          );
+          resolved = { ...current, width, height };
+        } else {
+          resolved = videoFormat;
+        }
         token.ensureCurrent();
         try {
           await this.mediaController.updateCameraFormat(
@@ -303,7 +300,7 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
             token.signal
           );
         } catch (error) {
-          if (!this.currentCameraVideoFormat) token.setFailureScope('all');
+          if (!this.currentCameraFormat) token.setFailureScope('all');
           throw error;
         }
         token.ensureCurrent();
@@ -884,16 +881,16 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
     );
     await this.streamController.quality.prepare(
       binding.format,
-      this.options.model,
-      realtimeModelSpecifications[this.options.model].minimumInputPixels,
-      this.options.isAdaptiveQualityEnabled,
+      this.configuration.model,
+      realtimeModelSpecifications[this.configuration.model].minimumInputPixels,
+      this.configuration.isAdaptiveQualityEnabled,
     );
     token.ensureCurrent();
     const uplink = this.streamController.quality.uplink!;
     await this.streamController.encoding.configure(uplink);
     token.ensureCurrent();
     const stream = await this.connectionManager.connect(
-      this.options.model,
+      this.configuration.model,
       binding.format,
       this.mediaController.useMicrophone,
       token.signal,
@@ -1205,7 +1202,7 @@ export class XmaxRealtimeManager implements XmaxRealtimeManaging {
     quality: import('../../Service/Realtime/RealtimeNetworkQuality').RealtimeNetworkQuality,
   ): Promise<void> {
     if (
-      !this.options.isAdaptiveQualityEnabled ||
+      !this.configuration.isAdaptiveQualityEnabled ||
       this.currentState.connectionState !==
         RealtimeConnectionState.generating ||
       this.lifecycleManager.isBusy

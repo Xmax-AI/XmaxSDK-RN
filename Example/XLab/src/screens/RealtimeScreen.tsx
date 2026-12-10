@@ -41,6 +41,7 @@ import {
   XmaxLoggerOption,
   XmaxRealtimeDualVideo,
   RealtimeModel,
+  RealtimeCameraRatio,
   type RealtimeVideoFormat,
   type RealtimeQualityLevel,
   VideoContentMode,
@@ -160,7 +161,7 @@ export function RealtimeScreen({
 
   /** Reads acknowledged camera and transport configuration from the current manager. */
   const refreshConfiguration = useCallback((realtime: XmaxRealtimeManaging) => {
-    setCameraFormat(realtime.currentCameraVideoFormat ?? null);
+    setCameraFormat(realtime.currentCameraFormat ?? null);
     setUplinkLevel(realtime.uplinkQualityLevel ?? null);
     setDownlinkLevel(realtime.downlinkQualityLevel ?? null);
   }, []);
@@ -777,7 +778,7 @@ export function RealtimeScreen({
 
   /** Changes capture dimensions only after preview is ready and the room is disconnected. */
   async function changeCameraFormat(
-    format: RealtimeVideoFormat,
+    ratio: RealtimeCameraRatio,
     expectedEpoch: number,
   ) {
     const realtime = manager.current;
@@ -794,12 +795,11 @@ export function RealtimeScreen({
     const supported = realtimeModelSpecifications[
       model
     ].supportedVideoFormats.find(
-      candidate =>
-        candidate.width === format.width && candidate.height === format.height,
+      candidate => cameraAspectRatioLabel(candidate) === ratio,
     );
     if (!supported) return;
     setCameraFormatMenuVisible(false);
-    const current = realtime.currentCameraVideoFormat;
+    const current = realtime.currentCameraFormat;
     if (
       current?.width === supported.width &&
       current.height === supported.height
@@ -811,7 +811,7 @@ export function RealtimeScreen({
     setBusy(true);
     clearError();
     try {
-      await realtime.updateCameraFormat(supported);
+      await realtime.updateCameraFormat(ratio);
     } catch (failure) {
       if (token === epoch.current) showError(failure);
     } finally {
@@ -952,7 +952,8 @@ export function RealtimeScreen({
             externalFileURL ||
             (landscapeLayout ?? width > height) ||
             !cameraFormat ||
-            cameraFormat.width * 16 !== cameraFormat.height * 9
+            cameraAspectRatioLabel(cameraFormat) !==
+              RealtimeCameraRatio.ratio9_16
               ? VideoContentMode.fit
               : VideoContentMode.fill
           }

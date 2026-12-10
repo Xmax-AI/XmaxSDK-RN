@@ -9,7 +9,7 @@
 //
 
 import type { RealtimeVideoFormat } from '../../Service/Realtime/RealtimeVideoFormat';
-import { RealtimeCameraPreset } from '../../Service/Realtime/RealtimeCameraPreset';
+import type { RealtimeCameraRatio } from '../../Service/Realtime/RealtimeCameraRatio';
 import { CameraPosition } from '../../Foundation/Media/Camera/CameraPosition';
 
 /**
@@ -29,16 +29,11 @@ export interface RealtimeOperationOptions {
 export interface CameraStreamOptions extends RealtimeOperationOptions {
 
   /**
-   * The capture format; defaults to the model format of 1080 × 1920 at 30 fps. Dimensions must
-   * match a supported model format.
+   * The complete capture format or framing ratio; omission uses the model's default camera format.
+   * A ratio selects the model-supported dimensions and default frame rate. Explicit dimensions
+   * must match a supported model format.
    */
-  readonly videoFormat?: RealtimeVideoFormat;
-
-  /**
-   * A camera resolution preset using the model-recommended frame rate; cannot be combined with
-   * videoFormat.
-   */
-  readonly preset?: RealtimeCameraPreset;
+  readonly videoFormat?: RealtimeVideoFormat | RealtimeCameraRatio;
 
   /**
    * The camera position; defaults to CameraPosition.front.

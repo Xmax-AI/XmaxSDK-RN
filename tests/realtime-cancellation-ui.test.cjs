@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { Module } = require('node:module');
 const ts = require('typescript');
+const { RealtimeCameraRatio } = require('../lib/commonjs/Service/Realtime/RealtimeCameraRatio');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
@@ -185,10 +186,18 @@ function screenFixture(t, options = {}) {
     remoteAudioVolume: 0,
     async setRemoteAudioVolume(value) { manager.remoteAudioVolume = value; },
     setNetworkQualityListener: async listener => { networkListener = listener; },
-    currentCameraVideoFormat: options.fileURL || options.externalFileURL ? null : { width: 1080, height: 1920, fps: 30 },
+    currentCameraFormat: options.fileURL || options.externalFileURL ? null
+      : require('../lib/commonjs/Service/Realtime/RealtimeModel').realtimeModelSpecifications[options.model ?? 'x2.1'].defaultCameraVideoFormat,
     async updateCameraFormat(format) {
       await options.updateCameraFormat?.(format);
-      manager.currentCameraVideoFormat = format;
+      if (typeof format === 'string') {
+        const [width, height] = format.split(':').map(Number);
+        const { MediaService } = require('../lib/commonjs/Service/Media/MediaService');
+        const size = new MediaService(options.model ?? 'x2.1').resolveGenerationSize({ width, height });
+        manager.currentCameraFormat = { ...manager.currentCameraFormat, ...size };
+      } else {
+        manager.currentCameraFormat = format;
+      }
     },
     uplinkQualityLevel: null, downlinkQualityLevel: null,
     async setUplinkQualityLevel(level) { manager.uplinkQualityLevel = level; },
@@ -269,7 +278,7 @@ function screenFixture(t, options = {}) {
     'react-native-image-picker': { launchImageLibrary: options.pickMedia ?? (async () => ({ didCancel: true })) },
     '../realtime/RealtimeToolbar': { RealtimeToolbar: 'Toolbar' },
     '../realtime/RealtimeCameraFormatMenu': { RealtimeCameraFormatMenu: 'FormatMenu',
-      cameraAspectRatioLabel: load('realtime/RealtimeCameraFormatMenu.tsx', {}).cameraAspectRatioLabel },
+      cameraAspectRatioLabel: load('realtime/RealtimeCameraFormatMenu.tsx', {}, { '@xmaxai/react-native-sdk': { RealtimeCameraRatio } }).cameraAspectRatioLabel },
     '../realtime/RealtimeAudioVolumeMenu': { RealtimeAudioVolumeMenu: 'VolumeMenu' },
     '../external/RealtimeFileVideoSource': { makeRealtimeFileVideoSource: options.externalSource ?? (async () => { throw new Error('No external source fixture'); }) },
     '../realtime/RealtimeGenerationOperations': load('realtime/RealtimeGenerationOperations.ts', {}),
@@ -282,7 +291,7 @@ function screenFixture(t, options = {}) {
     '../realtime/TouchAnimationReference': { uploadTouchAnimationReference: options.prepareTouch },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '@xmaxai/react-native-sdk': {
-      XmaxLoggerOption: { all: 3 },
+      RealtimeCameraRatio, XmaxLoggerOption: { all: 3 },
       XmaxClient: class { createRealtimeManager({ model }) { models.push(model); return manager; } createStorageManager() { return {}; } },
       XmaxRealtimeDualVideo: 'Video', RealtimeModel: require('../lib/commonjs/Service/Realtime/RealtimeModel').RealtimeModel, realtimeModelSpecifications: require('../lib/commonjs/Service/Realtime/RealtimeModel').realtimeModelSpecifications, VideoContentMode: { fit: 'fit', fill: 'fill' },
       RealtimeConnectionState: { idle: 'idle', connecting: 'connecting', connected: 'connected',
@@ -1125,21 +1134,26 @@ test('XLab supplies camera actions to the realtime toolbar', async t => {
   assert.equal(f.props('Toolbar').canFlip, true);
 });
 
-test('camera ratio changes reuse the mounted track and apply fill only to 9:16', async t => {
-  const calls = [], f = screenFixture(t, { updateCameraFormat: async format => calls.push(format) });
+for (const model of ['x2.1', 'x2.1-flash', 'x2.2', 'x2.2-flash']) {
+test(`${model}: camera ratio changes reuse the mounted track and apply fill only to 9:16`, async t => {
+  const calls = [], f = screenFixture(t, { model, updateCameraFormat: async format => calls.push(format) });
   await tick();
   f.state({ connectionState: 'ready', sessionID: null });
   const originalTrack = f.props('Video').localTrack, counts = f.counts();
   assert.equal(f.props('Toolbar').canChangeCameraFormat, true);
-  for (const [ratio, width, height] of [
+  const formats = model.endsWith('-flash') ? [
+    ['16:9', 1280, 704], ['1:1', 960, 960],
+    ['3:4', 768, 1024], ['4:3', 1024, 768], ['9:16', 704, 1280],
+  ] : [
     ['16:9', 1920, 1080], ['1:1', 1408, 1408],
     ['3:4', 1152, 1536], ['4:3', 1536, 1152], ['9:16', 1080, 1920],
-  ]) {
+  ];
+  for (const [ratio, width, height] of formats) {
     f.props('Toolbar').onCameraFormat();
     const menu = f.props('FormatMenu');
     const format = menu.formats.find(format => format.width === width && format.height === height);
     assert(format);
-    menu.onSelect(format);
+    menu.onSelect(ratio);
     await tick();
     assert.equal(f.props('Toolbar').cameraAspectRatio, ratio);
     assert.equal(f.props('Video').videoContentMode, ratio === '9:16' ? 'fill' : 'fit');
@@ -1148,11 +1162,13 @@ test('camera ratio changes reuse the mounted track and apply fill only to 9:16',
   }
   assert.equal(calls.length, 5);
   f.props('Toolbar').onCameraFormat();
-  f.props('FormatMenu').onSelect(f.manager.currentCameraVideoFormat);
+  f.props('FormatMenu').onSelect(f.props('Toolbar').cameraAspectRatio);
   await tick();
   assert.equal(calls.length, 5, 'Reselecting the active ratio must not reconfigure capture');
   assert.deepEqual(f.counts(), counts, 'Changing ratio must not recreate media or connect generation');
 });
+
+}
 
 test('camera ratio waits for acknowledgment and excludes generation, flips and duplicate selections', async t => {
   const gate = deferred(), calls = [], f = screenFixture(t, { updateCameraFormat: async format => { calls.push(format); await gate.promise; } });
@@ -1161,8 +1177,8 @@ test('camera ratio waits for acknowledgment and excludes generation, flips and d
   f.props('Toolbar').onCameraFormat();
   const select = f.props('FormatMenu').onSelect;
   const before = f.props('Toolbar');
-  select({ width: 1408, height: 1408, fps: 30 });
-  select({ width: 1152, height: 1536, fps: 30 });
+  select(RealtimeCameraRatio.ratio1_1);
+  select(RealtimeCameraRatio.ratio3_4);
   assert.equal(f.props('Toolbar').canChangeCameraFormat, false);
   assert.equal(f.props('Toolbar').canFlip, false);
   assert.equal(f.props('Panel').canSubmit, false);
@@ -1190,19 +1206,19 @@ test('camera ratio rejects stale menus and remains disabled outside disconnected
     f.state({ connectionState, sessionID: 'session' });
     assert.equal(f.props('Toolbar').canChangeCameraFormat, false);
     assert(!find(f.draw(), node => node.type === 'FormatMenu'));
-    select({ width: 1408, height: 1408, fps: 30 });
+    select(RealtimeCameraRatio.ratio1_1);
   }
   f.state({ connectionState: 'ready', sessionID: 'session' });
   assert.equal(f.props('Toolbar').canChangeCameraFormat, true, 'A retained session ID does not indicate an active room');
   f.props('Toolbar').onCameraFormat();
-  f.props('FormatMenu').onSelect({ width: 1408, height: 1408, fps: 30 });
+  f.props('FormatMenu').onSelect(RealtimeCameraRatio.ratio1_1);
   await tick();
   assert.equal(calls.length, 1);
   f.state({ connectionState: 'ready', sessionID: null });
   f.props('Toolbar').onCameraFormat();
   const select = f.props('FormatMenu').onSelect;
   f.props('Panel').onSubmit({ prompt: 'begin generation' });
-  select({ width: 1408, height: 1408, fps: 30 });
+  select(RealtimeCameraRatio.ratio1_1);
   await tick();
   assert.equal(calls.length, 1, 'An obsolete selection must not race a new generation request');
 });
@@ -1212,7 +1228,7 @@ test('failed camera ratio changes retain the applied format and allow retry', as
   await tick();
   f.state({ connectionState: 'ready', sessionID: null });
   f.props('Toolbar').onCameraFormat();
-  f.props('FormatMenu').onSelect({ width: 1408, height: 1408, fps: 30 });
+  f.props('FormatMenu').onSelect(RealtimeCameraRatio.ratio1_1);
   await tick();
   assert.equal(f.props('Toolbar').cameraAspectRatio, '9:16');
   assert.equal(f.props('Video').videoContentMode, 'fill');
@@ -1225,7 +1241,7 @@ test('late camera ratio completion after backgrounding cannot restore preview or
   await tick();
   f.state({ connectionState: 'ready', sessionID: null });
   f.props('Toolbar').onCameraFormat();
-  f.props('FormatMenu').onSelect({ width: 1408, height: 1408, fps: 30 });
+  f.props('FormatMenu').onSelect(RealtimeCameraRatio.ratio1_1);
   f.background('background');
   gate.resolve();
   await tick();
@@ -1235,7 +1251,7 @@ test('late camera ratio completion after backgrounding cannot restore preview or
 });
 
 test('ratio menu marks the applied format, localizes actions, and supports cancellation', () => {
-  const { RealtimeCameraFormatMenu: Menu, cameraAspectRatioLabel } = load('realtime/RealtimeCameraFormatMenu.tsx', {});
+  const { RealtimeCameraFormatMenu: Menu, cameraAspectRatioLabel } = load('realtime/RealtimeCameraFormatMenu.tsx', {}, { '@xmaxai/react-native-sdk': { RealtimeCameraRatio } });
   const formats = require('../lib/commonjs/Service/Realtime/RealtimeModel').realtimeModelSpecifications['x2.1'].supportedVideoFormats;
   const selections = [], previousLocale = locale;
   let dismissed = 0;
@@ -1254,7 +1270,7 @@ test('ratio menu marks the applied format, localizes actions, and supports cance
       find(tree, node => node.type === 'Pressable' && node.props?.children?.props?.children === translateUI('common.cancel')).props.onPress();
     }
   } finally { locale = previousLocale; }
-  assert.deepEqual(selections, [...formats, ...formats]);
+  assert.deepEqual(selections, [...formats, ...formats].map(cameraAspectRatioLabel));
   assert.equal(dismissed, 6);
 });
 

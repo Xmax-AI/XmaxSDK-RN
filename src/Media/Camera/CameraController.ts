@@ -12,7 +12,7 @@ import type { PermissionManaging } from '../../Foundation/Permissions/Permission
 import type { RenderControlling } from '../../Render/RenderControlling';
 import type { MediaServicing } from '../../Service/Media/MediaServicing';
 import type { CameraControlling } from './CameraControlling';
-import { cameraPresetSize } from './CameraPreset';
+import { resolveCameraFormat } from './CameraFormat';
 import type { RtcManaging } from '../../Foundation/RTC/RtcManaging';
 import { ensureActive, abortable } from '../../Foundation/Runtime/Async';
 import { invalid } from '../../Foundation/Errors/XmaxError';
@@ -90,22 +90,16 @@ export class CameraController implements CameraControlling {
         'Stop the current local camera stream before creating a new one',
       );
 
-    if (options.videoFormat !== undefined && options.preset !== undefined)
-      throw invalid('Specify either videoFormat or preset');
     const spec = realtimeModelSpecifications[this.media.model];
-    const presetSize =
-      options.preset !== undefined ? cameraPresetSize(options.preset) : null;
     const requested =
-      options.videoFormat ??
-      (presetSize
-        ? spec.supportedVideoFormats.find(
-            format =>
-              format.width === presetSize.width &&
-              format.height === presetSize.height,
-          )
-        : spec.defaultCameraVideoFormat);
-    if (!requested)
-      throw invalid('Camera preset is not supported by this model');
+      options.videoFormat === undefined
+        ? spec.defaultCameraVideoFormat
+        : typeof options.videoFormat === 'string'
+        ? resolveCameraFormat(
+          options.videoFormat,
+          this.media
+        )
+        : options.videoFormat;
     const position = options.position ?? CameraPosition.front;
 
     validateVideoFormat(requested);

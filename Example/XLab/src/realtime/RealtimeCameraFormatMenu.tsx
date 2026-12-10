@@ -6,15 +6,28 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { RealtimeVideoFormat } from '@xmaxai/react-native-sdk';
+import {
+  RealtimeCameraRatio,
+  type RealtimeVideoFormat,
+} from '@xmaxai/react-native-sdk';
 import { useLocalization } from '../localization/LocalizationProvider';
 
-/** Returns the capture format's reduced width-to-height ratio. */
-export function cameraAspectRatioLabel(format: RealtimeVideoFormat): string {
-  let divisor = format.width;
-  let remainder = format.height;
-  while (remainder) [divisor, remainder] = [remainder, divisor % remainder];
-  return `${format.width / divisor}:${format.height / divisor}`;
+/** Returns the framing ratio closest to the model's resolved capture dimensions. */
+export function cameraAspectRatioLabel(
+  format: RealtimeVideoFormat,
+): RealtimeCameraRatio {
+  const aspect = format.width / format.height;
+  let closest = RealtimeCameraRatio.ratio16_9;
+  let minimumDistance = Infinity;
+  for (const ratio of Object.values(RealtimeCameraRatio)) {
+    const [width, height] = ratio.split(':').map(Number);
+    const distance = Math.abs(Math.log(aspect / (width! / height!)));
+    if (distance < minimumDistance) {
+      closest = ratio;
+      minimumDistance = distance;
+    }
+  }
+  return closest;
 }
 
 /** Selects a supported camera format and marks the currently acknowledged dimensions. */
@@ -28,7 +41,7 @@ export function RealtimeCameraFormatMenu({
   formats: readonly RealtimeVideoFormat[];
   selectedFormat: RealtimeVideoFormat | null;
   bottomInset: number;
-  onSelect: (format: RealtimeVideoFormat) => void;
+  onSelect: (ratio: RealtimeCameraRatio) => void;
   onDismiss: () => void;
 }) {
   const { t } = useLocalization();
@@ -65,7 +78,7 @@ export function RealtimeCameraFormatMenu({
                     accessibilityRole="radio"
                     accessibilityState={{ checked: selected }}
                     accessibilityLabel={cameraAspectRatioLabel(format)}
-                    onPress={() => onSelect(format)}
+                    onPress={() => onSelect(cameraAspectRatioLabel(format))}
                     style={({ pressed }) => [
                       styles.option,
                       pressed && styles.pressed,

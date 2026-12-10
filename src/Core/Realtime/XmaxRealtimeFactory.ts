@@ -112,18 +112,18 @@ export class XmaxRealtimeFactory {
   /**
    * Creates the default components for a realtime manager without acquiring native media.
    *
-   * @param configuration The validated credentials, service environment, and logging options.
-   * @param options The realtime model configuration.
+   * @param clientConfiguration The validated credentials, service environment, and logging options.
+   * @param configuration The realtime model configuration.
    * @returns The components sharing one RTC adapter and lifecycle manager.
    */
   static make(
-    configuration: Readonly<Required<XmaxConfiguration>>,
-    options: RealtimeConfiguration,
+    clientConfiguration: Readonly<Required<XmaxConfiguration>>,
+    configuration: RealtimeConfiguration,
   ): XmaxRealtimeComponents {
     const timing = new RealtimeTiming();
     const rtcManager = new RtcManager();
     const errorManager = new XmaxRealtimeErrorManager();
-    const mediaService = new MediaService(options.model);
+    const mediaService = new MediaService(configuration.model);
     const roomController = new RoomController(
       rtcManager,
       timing
@@ -180,8 +180,8 @@ export class XmaxRealtimeFactory {
     const connectionManager = new XmaxRealtimeConnectionManager(
       new RealtimeSessionService(
         new ApiService(
-          configuration.apiKey,
-          realtimeAPIBaseURL(configuration.environment),
+          clientConfiguration.apiKey,
+          realtimeAPIBaseURL(clientConfiguration.environment),
           rtcManager.runtime,
         ),
       ),
