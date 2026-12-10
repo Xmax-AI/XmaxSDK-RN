@@ -201,7 +201,7 @@ export class XmaxClient {
     if (!this.apiService) {
       const runtime = {
         ...JSON.parse(NativeRuntime.runtimeInfo()),
-        sdk_version: '1.1.3',
+        sdk_version: '2.2.0',
       };
       this.apiService = new ApiService(
         this.configuration.apiKey,
