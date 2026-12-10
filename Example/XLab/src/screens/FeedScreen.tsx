@@ -249,7 +249,7 @@ export function FeedScreen({
               [t('feed.os'), Platform.OS === 'ios' ? '15.1+' : '8.0+'],
               [
                 t('feed.latestModel'),
-                realtimeModelSpecifications[RealtimeModel.x2_1_flash]
+                realtimeModelSpecifications[RealtimeModel.x2_2_flash]
                   .displayName,
               ],
             ].map(([label, value]) => (

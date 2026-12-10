@@ -215,7 +215,7 @@ const client = new XmaxClient({
 
 // Initialize the realtime manager.
 const realtime = client.createRealtimeManager({
-  model: RealtimeModel.x2_1,
+  model: RealtimeModel.x2_2,
 });
 
 // Declare state inside your screen component and return videoView in its JSX.

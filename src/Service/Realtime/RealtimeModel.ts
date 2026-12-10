@@ -17,13 +17,27 @@ export enum RealtimeModel {
 
   /**
    * The X2.1 realtime generation model.
+   *
+   * @deprecated X2.1 will be phased out. Use RealtimeModel.x2_2 for new integrations.
    */
   x2_1 = 'x2.1',
 
   /**
    * The X2.1 Flash realtime generation model.
+   *
+   * @deprecated X2.1 Flash will be phased out. Use RealtimeModel.x2_2_flash for new integrations.
    */
   x2_1_flash = 'x2.1-flash',
+
+  /**
+   * The X2.2 realtime generation model.
+   */
+  x2_2 = 'x2.2',
+
+  /**
+   * The X2.2 Flash realtime generation model.
+   */
+  x2_2_flash = 'x2.2-flash',
 }
 
 /**
@@ -72,50 +86,50 @@ export interface RealtimeModelSpecification {
 }
 
 /**
- * The X2.1 media constraints and default camera format.
+ * The media constraints and default camera format shared by standard-resolution models.
  */
-const x2_1Specification: RealtimeModelSpecification = Object.freeze({
-  displayName: 'X2.1',
-  supportedVideoFormats: Object.freeze([
-    Object.freeze({ width: 1920, height: 1080, fps: 30 }),
-    Object.freeze({ width: 1080, height: 1920, fps: 30 }),
-    Object.freeze({ width: 1408, height: 1408, fps: 30 }),
-    Object.freeze({ width: 1152, height: 1536, fps: 30 }),
-    Object.freeze({ width: 1536, height: 1152, fps: 30 }),
-  ]),
-  minimumInputPixels: 200000,
-  maximumInputPixels: 2100000,
-  inputSizeAlignment: 32,
-  defaultFrameRate: 30,
-  defaultCameraVideoFormat: Object.freeze({
-    width: 1080,
-    height: 1920,
-    fps: 30,
-  }),
-});
+const standardSpecification: Omit<RealtimeModelSpecification, 'displayName'> =
+  Object.freeze({
+    supportedVideoFormats: Object.freeze([
+      Object.freeze({ width: 1920, height: 1080, fps: 30 }),
+      Object.freeze({ width: 1080, height: 1920, fps: 30 }),
+      Object.freeze({ width: 1408, height: 1408, fps: 30 }),
+      Object.freeze({ width: 1152, height: 1536, fps: 30 }),
+      Object.freeze({ width: 1536, height: 1152, fps: 30 }),
+    ]),
+    minimumInputPixels: 200000,
+    maximumInputPixels: 2100000,
+    inputSizeAlignment: 32,
+    defaultFrameRate: 30,
+    defaultCameraVideoFormat: Object.freeze({
+      width: 1080,
+      height: 1920,
+      fps: 30,
+    }),
+  });
 
 /**
- * The X2.1 Flash media constraints and default camera format.
+ * The media constraints and default camera format shared by Flash models.
  */
-const flashSpecification: RealtimeModelSpecification = Object.freeze({
-  displayName: 'X2.1 Flash',
-  supportedVideoFormats: Object.freeze([
-    Object.freeze({ width: 704, height: 1280, fps: 30 }),
-    Object.freeze({ width: 1280, height: 704, fps: 30 }),
-    Object.freeze({ width: 960, height: 960, fps: 30 }),
-    Object.freeze({ width: 1024, height: 768, fps: 30 }),
-    Object.freeze({ width: 768, height: 1024, fps: 30 }),
-  ]),
-  minimumInputPixels: 200000,
-  maximumInputPixels: 960 * 960,
-  inputSizeAlignment: 32,
-  defaultFrameRate: 30,
-  defaultCameraVideoFormat: Object.freeze({
-    width: 704,
-    height: 1280,
-    fps: 30,
-  }),
-});
+const flashSpecification: Omit<RealtimeModelSpecification, 'displayName'> =
+  Object.freeze({
+    supportedVideoFormats: Object.freeze([
+      Object.freeze({ width: 704, height: 1280, fps: 30 }),
+      Object.freeze({ width: 1280, height: 704, fps: 30 }),
+      Object.freeze({ width: 960, height: 960, fps: 30 }),
+      Object.freeze({ width: 1024, height: 768, fps: 30 }),
+      Object.freeze({ width: 768, height: 1024, fps: 30 }),
+    ]),
+    minimumInputPixels: 200000,
+    maximumInputPixels: 960 * 960,
+    inputSizeAlignment: 32,
+    defaultFrameRate: 30,
+    defaultCameraVideoFormat: Object.freeze({
+      width: 704,
+      height: 1280,
+      fps: 30,
+    }),
+  });
 
 /**
  * The sizing constraints for supported generation models.
@@ -123,8 +137,22 @@ const flashSpecification: RealtimeModelSpecification = Object.freeze({
 export const realtimeModelSpecifications: Readonly<
   Record<RealtimeModel, RealtimeModelSpecification>
 > = Object.freeze({
-  [RealtimeModel.x2_1]: x2_1Specification,
-  [RealtimeModel.x2_1_flash]: flashSpecification,
+  [RealtimeModel.x2_1]: Object.freeze({
+    ...standardSpecification,
+    displayName: 'X2.1',
+  }),
+  [RealtimeModel.x2_1_flash]: Object.freeze({
+    ...flashSpecification,
+    displayName: 'X2.1-Flash',
+  }),
+  [RealtimeModel.x2_2]: Object.freeze({
+    ...standardSpecification,
+    displayName: 'X2.2',
+  }),
+  [RealtimeModel.x2_2_flash]: Object.freeze({
+    ...flashSpecification,
+    displayName: 'X2.2-Flash',
+  }),
 });
 
 /**

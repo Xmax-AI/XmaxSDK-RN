@@ -50,15 +50,15 @@ export async function cameraContract(client: XmaxClient) {
   // @ts-expect-error Model buckets cannot be changed by callers.
   bucket.push({ width: 640, height: 480 });
   const pro: XmaxRealtimeManaging = client.createRealtimeManager({
-    model: RealtimeModel.x2_1,
+    model: RealtimeModel.x2_2,
   });
-  client.createMediaService(RealtimeModel.x2_1);
+  client.createMediaService(RealtimeModel.x2_2);
   await pro.close();
 
   const preview: XmaxRealtimeManaging = client.createRealtimeManager({
-    model: RealtimeModel.x2_1,
+    model: RealtimeModel.x2_2_flash,
   });
-  client.createMediaService(RealtimeModel.x2_1);
+  client.createMediaService(RealtimeModel.x2_2_flash);
   await preview.close();
 
   const manager: XmaxRealtimeManaging = client.createRealtimeManager({

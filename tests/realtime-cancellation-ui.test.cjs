@@ -839,16 +839,18 @@ test('all home feature entries require the current endpoint key before navigatio
   const draw = () => h.render(FeedScreen, props);
   for (const language of ['en', 'zh-Hans']) {
     locale = language;
-    const model = 'x2.1-flash';
-    const flash = find(draw(), node => node.props?.accessibilityRole === 'radio' && node.props?.accessibilityLabel === 'X2.1 Flash');
-    assert(flash, 'X2.1 Flash must be available regardless of the current environment');
-    assert(find(draw(), node => node.props?.accessibilityRole === 'radio' && node.props?.accessibilityLabel === 'X2.1'));
+    const model = 'x2.2-flash';
+    const flash = find(draw(), node => node.props?.accessibilityRole === 'radio' && node.props?.accessibilityLabel === 'X2.2-Flash');
+    assert(flash, 'X2.2 Flash must be available regardless of the current environment');
+    for (const displayName of ['X2.1', 'X2.1-Flash', 'X2.2']) {
+      assert(find(draw(), node => node.props?.accessibilityRole === 'radio' && node.props?.accessibilityLabel === displayName));
+    }
     assert(!find(draw(), node => node.props?.accessibilityLabel?.includes('PREVIEW')));
     assert(!find(draw(), node => node.props?.children === 'API ENDPOINT'));
     assert(!find(draw(), node => node.props?.children === 'UPLOAD BITRATE (KBPS)'));
     flash.props.onPress();
     assert.equal(configuration.model, model);
-    assert.equal(find(draw(), node => node.props?.accessibilityLabel === 'X2.1 Flash').props.accessibilityState.checked, true);
+    assert.equal(find(draw(), node => node.props?.accessibilityLabel === 'X2.2-Flash').props.accessibilityState.checked, true);
   }
   const press = target => {
     const tree = draw();
@@ -910,7 +912,7 @@ test('image input opens on touch animation without automatically generating; cam
 });
 
 
-for (const model of ['x2.1', 'x2.1-flash']) {
+for (const model of ['x2.1', 'x2.1-flash', 'x2.2', 'x2.2-flash']) {
 test(`XLab initializes camera and image managers with the route-selected ${model}`, async t => {
   const camera = screenFixture(t, { model });
   const image = screenFixture(t, { model, fileURL: 'file:///image.jpg' });

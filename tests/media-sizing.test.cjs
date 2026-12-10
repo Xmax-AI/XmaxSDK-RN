@@ -7,7 +7,7 @@ for (const model of Object.values(RealtimeModel)) {
   test(`${model}: media sizing matches the current fixed-canvas model limits`, () => {
     const service = new MediaService(model), spec = realtimeModelSpecifications[model];
     assert.equal(spec.minimumInputPixels, 200000);
-    const flash = model === RealtimeModel.x2_1_flash;
+    const flash = model === RealtimeModel.x2_1_flash || model === RealtimeModel.x2_2_flash;
     assert.equal(spec.maximumInputPixels, flash ? 960 * 960 : 2100000);
     assert.equal(spec.inputSizeAlignment, 32);
     for (const [source, expected] of [
@@ -33,9 +33,13 @@ for (const model of Object.values(RealtimeModel)) {
   });
 }
 
-test('both models select their own generation canvas from the source aspect ratio', () => {
-  const standard = new MediaService(RealtimeModel.x2_1);
-  const flash = new MediaService(RealtimeModel.x2_1_flash);
+for (const [standardModel, flashModel] of [
+  [RealtimeModel.x2_1, RealtimeModel.x2_1_flash],
+  [RealtimeModel.x2_2, RealtimeModel.x2_2_flash],
+]) {
+test(`${standardModel} and ${flashModel} select their generation canvas from the source aspect ratio`, () => {
+  const standard = new MediaService(standardModel);
+  const flash = new MediaService(flashModel);
   for (const [source, standardCanvas, flashCanvas] of [
     [[1280, 720], [1920, 1080], [1280, 704]],
     [[720, 1280], [1080, 1920], [704, 1280]],
@@ -54,6 +58,8 @@ test('both models select their own generation canvas from the source aspect rati
     }
   }
 });
+
+}
 
 test('alignment boundaries and extreme source aspect ratios stay within the model area', () => {
   const service = new MediaService();

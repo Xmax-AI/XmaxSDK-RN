@@ -347,7 +347,7 @@ test(`image source keeps its aspect ratio independently of generation buckets ($
 });
 }
 
-test('client accepts both realtime models and sends their identifiers to the session API', async t => {
+test('client accepts current and deprecated models and sends their identifiers to the session API', async t => {
   const configured = [], nativeLogs = [];
   // Storage native modules are unrelated to realtime model selection.
   mock.module(require.resolve('../lib/commonjs/Foundation/Storage/StorageManager.js'), {
@@ -405,14 +405,17 @@ test('client accepts both realtime models and sends their identifiers to the ses
       await manager.close();
     }
   }
-  assert.deepEqual(requests, [{ model: 'x2.1' }, { model: 'x2.1-flash' }]);
+  assert.deepEqual(requests, [
+    { model: 'x2.1' }, { model: 'x2.1-flash' },
+    { model: 'x2.2' }, { model: 'x2.2-flash' },
+  ]);
 });
 
 for (const environment of ['china', 'global']) {
-  for (const model of ['x2.1', 'x2.1-flash']) {
+  for (const model of ['x2.1', 'x2.1-flash', 'x2.2', 'x2.2-flash']) {
     test(`${environment} ${model} keeps create, heartbeat and close on its session backend`, async t => {
       const requests = [];
-      const payload = model === 'x2.1-flash' ? {
+      const payload = model !== 'x2.1' ? {
         ...sessionPayload,
         userUid: 'business-user',
         modelExtra: {
@@ -456,8 +459,9 @@ for (const environment of ['china', 'global']) {
         t.mock.timers.tick(10000);
         await nextTurn();
         const starts = rtc.packets.filter(packet => packet.event === 'start');
-        assert.equal(starts.length, model === 'x2.1' ? 6 : 1);
-        assert.deepEqual(starts[0].params.size, model === 'x2.1' ? [1080, 1920] : [704, 1280]);
+        assert.equal(starts.length, 6, 'All built-in models retry generation commands until acknowledged');
+        assert(starts.every(packet => packet.xid === starts[0].xid));
+        assert.deepEqual(starts[0].params.size, model.endsWith('-flash') ? [704, 1280] : [1080, 1920]);
         assert.equal(starts[0].user_id, 'user-1');
         assert.equal(typeof starts[0].xid, 'string');
       } finally {
@@ -1542,7 +1546,9 @@ async function generatingCamera(t) {
 
 for (const [model, displayName, dimensions, defaultIndex] of [
   ['x2.1', 'X2.1', [[1920, 1080], [1080, 1920], [1408, 1408], [1152, 1536], [1536, 1152]], 1],
-  ['x2.1-flash', 'X2.1 Flash', [[704, 1280], [1280, 704], [960, 960], [1024, 768], [768, 1024]], 0],
+  ['x2.1-flash', 'X2.1-Flash', [[704, 1280], [1280, 704], [960, 960], [1024, 768], [768, 1024]], 0],
+  ['x2.2', 'X2.2', [[1920, 1080], [1080, 1920], [1408, 1408], [1152, 1536], [1536, 1152]], 1],
+  ['x2.2-flash', 'X2.2-Flash', [[704, 1280], [1280, 704], [960, 960], [1024, 768], [768, 1024]], 0],
 ]) {
   test(`${displayName} accepts its five camera formats and presets`, async t => {
     const formats = dimensions.map(([width, height]) => ({ width, height, fps: 30 }));
@@ -1563,7 +1569,7 @@ for (const [model, displayName, dimensions, defaultIndex] of [
     }
     const manager = createManager(model);
     t.after(() => manager.close());
-    const otherModel = model === 'x2.1' ? 'x2.1-flash' : 'x2.1';
+    const otherModel = model.endsWith('-flash') ? 'x2.2' : 'x2.2-flash';
     for (const videoFormat of [
       { width: 1024, height: 1920, fps: 30 },
       { width: 1920, height: 1024, fps: 30 },
